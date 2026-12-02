@@ -1,15 +1,17 @@
 ---
 name: sol-loop
-description: Use when the user says "sol loop".
+description: Use when the user says "sol loop". Reviews a change in a loop with a fresh reviewer: GPT Sol where the harness can run it, otherwise the strongest model the harness offers in a context-free subagent.
 ---
 
 # sol-loop
 
 This is a workflow for making your code changes more correct before (or
 sometimes after) filing a pull request. tl;dr - use OpenAI's GPT Sol to review
-your code in a loop.
+your code in a loop. In a harness that cannot run Sol, the same loop runs with
+a fresh reviewer subagent (see "2. Start the reviewer"). Below, "Sol" means
+whichever reviewer the loop runs with.
 
-Make the most minimal possible changes to appease the Sol reviewers. Be careful
+Make the most minimal possible changes to appease the reviewer. Be careful
 of scope creep and don't be scared to push back.
 
 ## Budget
@@ -43,7 +45,9 @@ Use one diff command all rounds. State intent and out-of-scope in 1-2
 sentences. Run covering checks. Do not send code this change breaks. Note
 missing or pre-failing checks in the brief.
 
-## 2. Start Sol
+## 2. Start the reviewer
+
+### Sol
 
 In T3, call `orchestrator_capabilities`. Pick the latest Sol unless the user
 named a version. Do not hardcode an ID. Record provider, model, and effort
@@ -54,8 +58,26 @@ only if exposed. Use `delegate_task` every round (`role: "review"`,
 
 If T3 tools are not listed, try one direct capability call. Outside T3, use
 a native Sol subagent and keep its ID. In Claude Code, use a custom subagent
-only if it is set up to run Sol. If no route runs Sol, report the blocker. Do
-not substitute a model.
+only if it is set up to run Sol.
+
+### Single-provider harness (no route runs Sol)
+
+Do not stop. Run the same loop with a reviewer subagent:
+
+- Fresh context, never a fork of yours: it must not see your reasoning or
+  your conclusions, only the brief and the code. In Claude Code: the Agent
+  tool with a general-purpose (or review) agent type, not `fork`.
+- Model: the strongest the harness offers. Prefer one other than the model
+  that wrote the change (Claude Code: `model: "fable"` if listed, else
+  `opus`). Same model is allowed when it is the only one; the fresh context
+  is what makes it a second opinion. Record the model actually used.
+- Name it (e.g. `sol-loop-review`) and keep its ID. Later rounds go to the
+  same reviewer with SendMessage, so it keeps its own round-1 reading.
+- Same brief, budget, severities and ledger as with Sol. It may run local
+  checks and scratch scripts outside the repo; tell it to leave the worktree
+  clean.
+
+Only if the harness has no subagent tool at all, report the blocker.
 
 Do not edit scoped files while review runs. Wait for the notice. Do not
 poll or start a second reviewer. Timeout, error, or no reply is not
@@ -95,7 +117,7 @@ review grew the diff, cut first. Do not agree just to end the loop.
 
 Start one only if budget remains and a blocker or should is open, behavior code
 changed, or approval does not cover the current behavior diff. Use a fresh
-`delegate_task` in T3, or follow up the saved native ID. Send the round 1 brief,
+`delegate_task` in T3, or follow up the saved native or subagent ID. Send the round 1 brief,
 the ledger (`fixed:` / `disagree:` / `declined:` + evidence), the same base
 diff, and the change since last round. Tell Sol: open ids and changed code only.
 Mark each old id `resolved` or `still open: <reason>`.
@@ -111,7 +133,7 @@ Do not push during the loop. Push after agreement only if the user asked
 to push, ship, or update the PR. If you push to a PR, add above the model
 blurb:
 
-`Reviewed with sol-loop: <N> rounds with <model>. Sol verdict: approved`.
+`Reviewed with sol-loop: <N> rounds with <model>. Verdict: approved`.
 
 Add `on <effort>` only if verified.
 
