@@ -5,6 +5,9 @@
 # (pane active in its window, window active, and the terminal app frontmost).
 # Clicking the notification jumps back to the originating tmux pane.
 
+# Desktop app shows its own notifications.
+case "$CLAUDE_CODE_ENTRYPOINT" in *desktop*) exit 0 ;; esac
+
 msg="${1:-Claude Code}"
 title="Claude Code"
 target=""
